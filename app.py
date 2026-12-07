@@ -23,7 +23,7 @@ def load_all_data(source):
     df.columns = [str(c).strip() for c in df.columns]
     df = df[df["STATUS"].notna()].copy()
 
-    # Normalisasi kolom kategori utama
+    # Normalisasi kolom kategori utama agar 100% string bersih
     text_cols = [
         "STATUS", "STAGE", "GROUP RM", "ORIGIN", "SPEC", "FP", "Halal", "MSDS",
         "ALLERGEN", "Room", "HALAL _BODIES", "Logo Halal", "GMO/ NON GMO",
@@ -31,7 +31,7 @@ def load_all_data(source):
     ]
     for col in text_cols:
         if col in df.columns:
-            df[col] = df[col].astype(str).str.strip()
+            df[col] = df[col].fillna("Tidak Diisi").astype(str).str.strip()
             df.loc[df[col].isin(["nan", "None", ""]), col] = "Tidak Diisi"
 
     df["Room"] = df["Room"].replace({"Cool room": "Cool Room"})
@@ -45,7 +45,7 @@ def load_all_data(source):
         sub_an = df_an[["STATUS", "MATERIAL NAME", "MANUFACTURE", "Type Of Allergen", "Total Allergen", "Type Of Allergen2"]].copy()
         sub_an = sub_an[sub_an["STATUS"].notna()].copy()
         for c in sub_an.columns:
-            sub_an[c] = sub_an[c].astype(str).str.strip()
+            sub_an[c] = sub_an[c].fillna("-").astype(str).str.strip()
         allergen_detail = sub_an
 
     return df, allergen_detail
@@ -56,9 +56,13 @@ except Exception as e:
     st.error(f"Gagal membaca file Excel: {e}")
     st.stop()
 
+# Helper aman untuk mengurutkan opsi filter tanpa TypeError
+def get_options(series):
+    return sorted([str(x) for x in series.dropna().astype(str).unique()])
+
 # Helper konversi aman untuk Plotly
 def to_count_df(series, label_col, top_n=None, exclude_dash=False):
-    s = series.astype(str).str.strip()
+    s = series.fillna("Tidak Diisi").astype(str).str.strip()
     if exclude_dash:
         s = s[~s.isin(["-", "nan", "None", "", "Tidak Diisi"])]
     vc = s.value_counts()
@@ -72,12 +76,12 @@ def to_count_df(series, label_col, top_n=None, exclude_dash=False):
 # ================= SIDEBAR FILTER (SLICER) =================
 st.sidebar.header("🔍 Filter Data (Slicer)")
 
-status_opt = st.sidebar.multiselect("Status Material", sorted(df["STATUS"].unique()), default=sorted(df["STATUS"].unique()))
-stage_opt = st.sidebar.multiselect("Stage", sorted(df["STAGE"].unique()), default=sorted(df["STAGE"].unique()))
-group_opt = st.sidebar.multiselect("Group RM", sorted(df["GROUP RM"].unique()))
-origin_opt = st.sidebar.multiselect("Origin Country", sorted(df["ORIGIN"].unique()))
-allergen_opt = st.sidebar.multiselect("Status Allergen", sorted(df["ALLERGEN"].unique()), default=sorted(df["ALLERGEN"].unique()))
-room_opt = st.sidebar.multiselect("Storage Room", sorted(df["Room"].unique()))
+status_opt = st.sidebar.multiselect("Status Material", get_options(df["STATUS"]), default=get_options(df["STATUS"]))
+stage_opt = st.sidebar.multiselect("Stage", get_options(df["STAGE"]), default=get_options(df["STAGE"]))
+group_opt = st.sidebar.multiselect("Group RM", get_options(df["GROUP RM"]))
+origin_opt = st.sidebar.multiselect("Origin Country", get_options(df["ORIGIN"]))
+allergen_opt = st.sidebar.multiselect("Status Allergen", get_options(df["ALLERGEN"]), default=get_options(df["ALLERGEN"]))
+room_opt = st.sidebar.multiselect("Storage Room", get_options(df["Room"]))
 search_query = st.sidebar.text_input("Cari Material / Supplier / MID")
 
 filtered = df[
@@ -265,7 +269,6 @@ with tab5:
 
     with a2:
         if not df_allergen.empty:
-            # Filter rincian allergen sesuai material yang sedang aktif di filter utama
             valid_mats = set(filtered["MATERIAL NAME"].astype(str).str.strip())
             sub_al = df_allergen[df_allergen["MATERIAL NAME"].isin(valid_mats)]
             tot_al_df = to_count_df(sub_al["Total Allergen"], "Kategori Kombinasi", exclude_dash=True)
